@@ -263,13 +263,24 @@ function extractTextFromGeminiResponse(data) {
 }
 
 function parseJsonSafely(text) {
-  const trimmed = String(text || "").trim();
-  const unfenced = trimmed
+  let cleaned = String(text || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim();
+  cleaned = cleaned
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  return JSON.parse(unfenced);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf("{");
+    const lastBrace = cleaned.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error("Model output did not contain valid JSON.");
+  }
 }
 
 function setLoadingStepUI(activeStep, retryNote = "") {
@@ -311,20 +322,63 @@ async function fetchWithBackoff(url, options, signal, onRetry) {
   }
 }
 
+const PROVIDER_PRESETS = {
+  gemini: {
+    endpoint: () => getDefaultEndpoint(),
+    defaultModel: "gemini-4-hydrogen",
+    hint: '<strong>Gemini AI:</strong> Uses <code>/api/generate</code> on Vercel (requires <code>GEMINI_API_KEY</code> in Vercel Environment Variables) or your Gemini API key below.',
+    needsKey: false
+  },
+  ollama: {
+    endpoint: () => "http://localhost:11434/v1/chat/completions",
+    defaultModel: "llama3.2",
+    hint: '<strong>Local AI (Ollama):</strong> Runs free &amp; offline on your machine (no API key needed). If using the live Vercel URL, start Ollama with <code>OLLAMA_ORIGINS=*</code> so browser requests are allowed.',
+    needsKey: false
+  },
+  lmstudio: {
+    endpoint: () => "http://localhost:1234/v1/chat/completions",
+    defaultModel: "local-model",
+    hint: '<strong>Local AI (LM Studio):</strong> Start the LM Studio Local Server with CORS enabled (port <code>1234</code>). No API key needed.',
+    needsKey: false
+  },
+  openrouter: {
+    endpoint: () => "https://openrouter.ai/api/v1/chat/completions",
+    defaultModel: "meta-llama/llama-3.3-70b-instruct:free",
+    hint: '<strong>OpenRouter:</strong> Access open-source models (Llama 3.3, Qwen 2.5, DeepSeek, Mistral) including <code>:free</code> tiers with your OpenRouter API key.',
+    needsKey: true
+  },
+  groq: {
+    endpoint: () => "https://api.groq.com/openai/v1/chat/completions",
+    defaultModel: "llama-3.3-70b-versatile",
+    hint: '<strong>Groq Cloud:</strong> Ultra-fast open-source model inference (Llama 3.3, Mixtral) using your Groq API key.',
+    needsKey: true
+  },
+  custom_openai: {
+    endpoint: () => "http://localhost:8000/v1/chat/completions",
+    defaultModel: "llama3.2",
+    hint: '<strong>Custom OpenAI-Compatible API:</strong> Works with vLLM, Jan, LocalAI, Together AI, Fireworks, or any <code>/v1/chat/completions</code> endpoint.',
+    needsKey: false
+  }
+};
+
+function extractTextFromOpenAICompatible(data) {
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((p) => (typeof p === "string" ? p : p?.text || "")).join("");
+  }
+  return "";
+}
+
 async function generateRoadmapWithAI(topic, depth, goal) {
+  const provider = state.settings.provider || "gemini";
   const apiKey = (state.settings.apiKey || "").trim();
   const endpoint = (state.settings.customEndpoint || "").trim();
-  const model = state.settings.model || "gemini-4-hydrogen";
+  const isGemini = provider === "gemini";
+  const model = isGemini
+    ? state.settings.model || "gemini-4-hydrogen"
+    : state.settings.openModel || PROVIDER_PRESETS[provider]?.defaultModel || "llama3.2";
   const thinkingLevel = state.settings.thinkingLevel || "high";
-
-  // Decide direct Google Gemini API vs proxy endpoint (/api/generate)
-  const useDirect = Boolean(apiKey) && (window.location.protocol === "file:" || !endpoint || endpoint === "/api/generate");
-
-  if (!useDirect && !endpoint) {
-    showToast("Add a Gemini API Key in Settings ⚙️ to generate locally.", "warning", 5000);
-    openSettingsModal();
-    return;
-  }
 
   const phaseCount = depth.startsWith("6") ? 6 : 10;
   const systemInstruction =
@@ -332,55 +386,110 @@ async function generateRoadmapWithAI(topic, depth, goal) {
 
   const userInput = `Design a ${depth} (${phaseCount} sequential/parallel phases, 3-5 concise sub-topics per phase) interactive learning roadmap for "${topic}".${goal ? ` Target goal/level: "${goal}".` : ""} Make sure phaseIds in careerTracks and phaseId in cheatSheet exactly match the generated phase ids (e.g. p1..p${phaseCount}).`;
 
-  const payload = {
-    model,
-    input: userInput,
-    system_instruction: systemInstruction,
-    store: false,
-    generation_config: /^gemini-(?:4|3\.[6-9])-/i.test(model)
-      ? { thinking_level: thinkingLevel }
-      : { temperature: 0.4 },
-    response_format: {
-      type: "text",
-      mime_type: "application/json",
-      schema: ROADMAP_JSON_SCHEMA
-    }
-  };
+  let targetUrl = "";
+  let headers = { "Content-Type": "application/json" };
+  let payload = null;
+  let useDirectGemini = false;
 
-  const targetUrl = useDirect
-    ? "https://generativelanguage.googleapis.com/v1/interactions"
-    : endpoint;
-  const headers = { "Content-Type": "application/json" };
-  if (useDirect) headers["x-goog-api-key"] = apiKey;
+  if (isGemini) {
+    useDirectGemini = Boolean(apiKey) && (window.location.protocol === "file:" || !endpoint || endpoint === "/api/generate");
+    if (!useDirectGemini && !endpoint) {
+      showToast("Add a Gemini API Key or switch to Local AI (Ollama) in Settings ⚙️.", "warning", 5000);
+      openSettingsModal();
+      return;
+    }
+    targetUrl = useDirectGemini
+      ? "https://generativelanguage.googleapis.com/v1/interactions"
+      : endpoint;
+    if (useDirectGemini) headers["x-goog-api-key"] = apiKey;
+    payload = {
+      model,
+      input: userInput,
+      system_instruction: systemInstruction,
+      store: false,
+      generation_config: /^gemini-(?:4|3\.[6-9])-/i.test(model)
+        ? { thinking_level: thinkingLevel }
+        : { temperature: 0.4 },
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: ROADMAP_JSON_SCHEMA
+      }
+    };
+  } else {
+    targetUrl = endpoint || PROVIDER_PRESETS[provider]?.endpoint() || "";
+    if (!targetUrl) {
+      showToast("Enter an OpenAI-compatible /v1/chat/completions endpoint in Settings ⚙️.", "warning", 5000);
+      openSettingsModal();
+      return;
+    }
+    if (PROVIDER_PRESETS[provider]?.needsKey && !apiKey) {
+      showToast(`Enter your ${provider} API key in Settings ⚙️.`, "warning", 5000);
+      openSettingsModal();
+      return;
+    }
+    if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+    const schemaPrompt = `${systemInstruction}\n\nOutput ONLY a single valid JSON object (no markdown fences) with keys: title, subtitle, tags, phases (array of {id, number, title, description, priority, parallelGroup, nodes: [{id, title, priority, overview, keyPoints, formulas, resources: [{label, url}]}]}), careerTracks, studyStages, cheatSheet.`;
+    payload = {
+      model,
+      messages: [
+        { role: "system", content: schemaPrompt },
+        { role: "user", content: userInput }
+      ],
+      temperature: 0.4,
+      response_format: { type: "json_object" }
+    };
+  }
 
   state.aiAbortController = new AbortController();
   const overlay = el("aiLoadingOverlay");
   overlay.classList.remove("hidden");
   el("aiOverlayTitle").textContent = `Designing "${topic}"`;
-  el("aiOverlaySub").textContent = `${depth} · Model: ${model}`;
+  el("aiOverlaySub").textContent = `${depth} · ${isGemini ? "Gemini" : provider}: ${model}`;
   setLoadingStepUI(1, "");
 
   const stepTimer1 = window.setTimeout(() => setLoadingStepUI(2), 2600);
   const stepTimer2 = window.setTimeout(() => setLoadingStepUI(3), 5800);
 
   try {
-    const res = await fetchWithBackoff(
-      targetUrl,
-      { method: "POST", headers, body: JSON.stringify(payload) },
-      state.aiAbortController.signal,
-      (attempt, max, delay) => {
-        el("aiRetryNote").textContent = `Retrying (${attempt}/${max}) in ${(delay / 1000).toFixed(1)}s...`;
+    let res;
+    try {
+      res = await fetchWithBackoff(
+        targetUrl,
+        { method: "POST", headers, body: JSON.stringify(payload) },
+        state.aiAbortController.signal,
+        (attempt, max, delay) => {
+          el("aiRetryNote").textContent = `Retrying (${attempt}/${max}) in ${(delay / 1000).toFixed(1)}s...`;
+        }
+      );
+    } catch (err) {
+      // Some local servers (e.g. older LM Studio / Ollama models) reject response_format
+      if (!isGemini && err.status === 400 && payload.response_format) {
+        const fallbackPayload = { ...payload };
+        delete fallbackPayload.response_format;
+        res = await fetchWithBackoff(
+          targetUrl,
+          { method: "POST", headers, body: JSON.stringify(fallbackPayload) },
+          state.aiAbortController.signal,
+          (attempt, max, delay) => {
+            el("aiRetryNote").textContent = `Retrying (${attempt}/${max}) in ${(delay / 1000).toFixed(1)}s...`;
+          }
+        );
+      } else {
+        throw err;
       }
-    );
+    }
 
     const data = await res.json();
-    const rawText = extractTextFromGeminiResponse(data);
+    const rawText = isGemini
+      ? extractTextFromGeminiResponse(data)
+      : extractTextFromOpenAICompatible(data);
     if (!rawText) {
-      throw new Error("Gemini returned an empty response payload.");
+      throw new Error("AI model returned an empty response payload.");
     }
 
     const parsed = parseJsonSafely(rawText);
-    const normalized = normalizeRoadmap({ ...parsed, id: slugId("ai"), badge: "AI Generated" }, "ai");
+    const normalized = normalizeRoadmap({ ...parsed, id: slugId("ai"), badge: isGemini ? "AI Generated" : `AI (${model})` }, "ai");
     state.roadmaps.unshift(normalized);
     persistLocalRoadmaps();
     syncRoadmapToCloud(normalized);
@@ -392,10 +501,14 @@ async function generateRoadmapWithAI(topic, depth, goal) {
       showToast("AI roadmap generation cancelled.", "default");
     } else {
       const hint =
-        !useDirect && (err.status === 404 || err.status === 405 || /fetch/i.test(err.message))
-          ? " (/api/generate requires Vercel or a custom API key in Settings ⚙️)"
-          : "";
-      showToast(`Generation failed: ${err.message}${hint}`, "error", 6000);
+        isGemini && !useDirectGemini && /GEMINI_API_KEY/i.test(err.message)
+          ? " — Add GEMINI_API_KEY in Vercel Env Vars, or switch to Local AI (Ollama) / bring your own key in Settings ⚙️"
+          : isGemini && !useDirectGemini && (err.status === 404 || err.status === 405 || /fetch/i.test(err.message))
+            ? " (/api/generate requires Vercel or an API key / Local AI in Settings ⚙️)"
+            : !isGemini && /fetch|network/i.test(err.message)
+              ? " (Make sure your local AI server is running with CORS enabled)"
+              : "";
+      showToast(`Generation failed: ${err.message}${hint}`, "error", 6500);
     }
   } finally {
     window.clearTimeout(stepTimer1);
@@ -409,12 +522,34 @@ async function generateRoadmapWithAI(topic, depth, goal) {
 // FIREBASE AUTHENTICATION & CLOUD FIRESTORE SYNC (Section 6 + Upgrades #2/#4)
 // =========================================================================
 function isFirebaseConfigured() {
+  const cfg = getEffectiveFirebaseConfig();
   return (
-    Boolean(FIREBASE_CONFIG?.apiKey) &&
-    Boolean(FIREBASE_CONFIG?.projectId) &&
-    !String(FIREBASE_CONFIG.apiKey).startsWith("YOUR_") &&
-    !String(FIREBASE_CONFIG.projectId).startsWith("YOUR_")
+    Boolean(cfg?.apiKey) &&
+    Boolean(cfg?.projectId) &&
+    !String(cfg.apiKey).startsWith("YOUR_") &&
+    !String(cfg.projectId).startsWith("YOUR_")
   );
+}
+
+function parseFirebaseConfigInput(raw) {
+  const text = String(raw || "").trim();
+  if (!text) throw new Error("Paste your Firebase config object first.");
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end <= start) {
+    throw new Error("Expected a Firebase config object { apiKey: ..., projectId: ... }.");
+  }
+  const objSlice = text.slice(start, end + 1);
+  try {
+    return JSON.parse(objSlice);
+  } catch {
+    // Support JS object literal copied from Firebase Console (unquoted keys)
+    const jsonified = objSlice
+      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+      .replace(/'([^']*)'/g, '"$1"')
+      .replace(/,\s*}/g, "}");
+    return JSON.parse(jsonified);
+  }
 }
 
 function updateAuthUI() {
@@ -450,7 +585,8 @@ async function initFirebase() {
       import(`${base}/firebase-firestore.js`)
     ]);
 
-    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    const cfg = getEffectiveFirebaseConfig();
+    const app = appMod.initializeApp(cfg);
     const auth = authMod.getAuth(app);
     const db = fsMod.getFirestore(app);
     state.firebase.auth = auth;
@@ -623,11 +759,35 @@ async function handleDeleteAccountAndData() {
 // =========================================================================
 // SETTINGS & IMPORT MODALS
 // =========================================================================
+function syncSettingsProviderUI(provider, resetEndpoint = false) {
+  const preset = PROVIDER_PRESETS[provider] || PROVIDER_PRESETS.gemini;
+  const isGemini = provider === "gemini";
+  el("geminiModelFields").classList.toggle("hidden", !isGemini);
+  el("openModelFields").classList.toggle("hidden", isGemini);
+  el("settingsProviderHint").innerHTML = preset.hint;
+
+  if (resetEndpoint) {
+    el("settingEndpoint").value = preset.endpoint();
+    if (!isGemini && !el("settingOpenModel").value.trim()) {
+      el("settingOpenModel").value = preset.defaultModel;
+    }
+  }
+  el("settingApiKey").placeholder = isGemini
+    ? "AIza..."
+    : preset.needsKey
+      ? "Paste API Key..."
+      : "Optional (leave blank for local Ollama / LM Studio)";
+}
+
 function openSettingsModal() {
+  const provider = state.settings.provider || "gemini";
+  el("settingProvider").value = provider;
   el("settingEndpoint").value = state.settings.customEndpoint ?? getDefaultEndpoint();
   el("settingApiKey").value = state.settings.apiKey || "";
   el("settingModel").value = state.settings.model || "gemini-4-hydrogen";
+  el("settingOpenModel").value = state.settings.openModel || PROVIDER_PRESETS[provider]?.defaultModel || "llama3.2";
   el("settingThinking").value = state.settings.thinkingLevel || "high";
+  syncSettingsProviderUI(provider, false);
   el("settingsDialog").showModal();
 }
 
@@ -834,11 +994,22 @@ function bindEvents() {
   });
 
   // Settings Modal
+  el("settingProvider").addEventListener("change", (e) => {
+    const provider = e.target.value;
+    if (provider !== "gemini") {
+      el("settingOpenModel").value = PROVIDER_PRESETS[provider]?.defaultModel || "llama3.2";
+    }
+    syncSettingsProviderUI(provider, true);
+  });
+
   el("saveSettingsBtn").addEventListener("click", () => {
+    const provider = el("settingProvider").value || "gemini";
     const rawEndpoint = el("settingEndpoint").value.trim();
-    state.settings.customEndpoint = rawEndpoint || getDefaultEndpoint();
+    state.settings.provider = provider;
+    state.settings.customEndpoint = rawEndpoint || PROVIDER_PRESETS[provider]?.endpoint() || getDefaultEndpoint();
     state.settings.apiKey = el("settingApiKey").value.trim();
     state.settings.model = el("settingModel").value;
+    state.settings.openModel = el("settingOpenModel").value.trim() || PROVIDER_PRESETS[provider]?.defaultModel || "llama3.2";
     state.settings.thinkingLevel = el("settingThinking").value;
     persistLocalSettings();
     el("settingsDialog").close();
@@ -913,9 +1084,23 @@ function bindEvents() {
   });
 
   // Firebase Auth & Privacy Controls
+  el("saveFirebaseConfigBtn").addEventListener("click", async () => {
+    try {
+      const cfg = parseFirebaseConfigInput(el("firebaseConfigPasteInput").value);
+      if (!cfg?.apiKey || !cfg?.projectId) {
+        throw new Error("Config must include apiKey and projectId.");
+      }
+      localStorage.setItem(STORAGE_KEYS.firebaseConfig, JSON.stringify(cfg));
+      await initFirebase();
+      showToast("Firebase connected! You can now sign in with Google or Email.", "success");
+    } catch (err) {
+      showToast(`Invalid Firebase config: ${err.message}`, "error", 5000);
+    }
+  });
+
   el("googleSignInBtn").addEventListener("click", async () => {
     if (!state.firebase.ready) {
-      showToast("Configure FIREBASE_CONFIG in index.html to enable Google Sign-In.", "warning");
+      showToast("Paste your Firebase config above first to enable Google Sign-In.", "warning");
       return;
     }
     try {
@@ -932,7 +1117,7 @@ function bindEvents() {
   el("emailAuthForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!state.firebase.ready) {
-      showToast("Configure FIREBASE_CONFIG in index.html to enable Sign-In.", "warning");
+      showToast("Paste your Firebase config above first to enable Sign-In.", "warning");
       return;
     }
     try {
@@ -951,7 +1136,7 @@ function bindEvents() {
 
   el("emailSignUpBtn").addEventListener("click", async () => {
     if (!state.firebase.ready) {
-      showToast("Configure FIREBASE_CONFIG in index.html to enable Sign-Up.", "warning");
+      showToast("Paste your Firebase config above first to enable Sign-Up.", "warning");
       return;
     }
     const email = el("authEmailInput").value.trim();
