@@ -401,21 +401,33 @@
       <button type="button" class="btn btn-sm btn-icon" data-dialog-close="settingsDialog" aria-label="Close">✕</button>
     </div>
     <form id="settingsForm" class="dialog-body">
-      <div class="notice-box info">
-        <strong>Hosted vs. Local Mode:</strong> On hosted domains, YourMap defaults to <code>/api/generate</code> so your server holds <code>GEMINI_API_KEY</code>. For local <code>file://</code> usage, enter your own Gemini API key below (stored only in your browser's <code>localStorage</code>).
+      <div class="field">
+        <label for="settingProvider">AI Provider</label>
+        <select id="settingProvider" class="select">
+          <option value="gemini">Gemini AI (Hosted /api/generate or Gemini Key)</option>
+          <option value="ollama">Local AI — Ollama (localhost:11434, Free &amp; Offline)</option>
+          <option value="lmstudio">Local AI — LM Studio (localhost:1234, Free &amp; Offline)</option>
+          <option value="openrouter">Open-Source Cloud — OpenRouter (Llama, Qwen, DeepSeek)</option>
+          <option value="groq">Open-Source Cloud — Groq (Fast Llama / Mixtral)</option>
+          <option value="custom_openai">Custom OpenAI-Compatible Endpoint (vLLM, Jan, Together)</option>
+        </select>
+      </div>
+
+      <div class="notice-box info" id="settingsProviderHint">
+        <strong>Hosted vs. Local Mode:</strong> On Vercel, <code>/api/generate</code> requires <code>GEMINI_API_KEY</code> in Vercel Environment Variables—or choose <strong>Ollama / LM Studio</strong> for free local AI, or paste an API key below.
       </div>
 
       <div class="field">
-        <label for="settingEndpoint">Custom API Endpoint</label>
+        <label for="settingEndpoint" id="settingEndpointLabel">API Endpoint</label>
         <input id="settingEndpoint" class="input" type="text" placeholder="/api/generate" />
       </div>
 
       <div class="field">
-        <label for="settingApiKey">Bring-Your-Own Gemini API Key (Optional, local browser only)</label>
-        <input id="settingApiKey" class="input" type="password" autocomplete="off" placeholder="AIza..." />
+        <label for="settingApiKey" id="settingApiKeyLabel">API Key (Optional for Local AI / Hosted Vercel)</label>
+        <input id="settingApiKey" class="input" type="password" autocomplete="off" placeholder="AIza... or sk-or-..." />
       </div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+      <div id="geminiModelFields" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
         <div class="field">
           <label for="settingModel">Gemini Model</label>
           <select id="settingModel" class="select">
@@ -433,6 +445,22 @@
             <option value="high" selected>high (Balanced Default)</option>
           </select>
         </div>
+      </div>
+
+      <div id="openModelFields" class="field hidden">
+        <label for="settingOpenModel">Open-Source / Local Model Name</label>
+        <input id="settingOpenModel" class="input" type="text" list="openModelSuggestions" placeholder="e.g. llama3.2, qwen2.5:7b, meta-llama/llama-3.3-70b-instruct:free" />
+        <datalist id="openModelSuggestions">
+          <option value="llama3.2"></option>
+          <option value="qwen2.5:7b"></option>
+          <option value="gemma3:4b"></option>
+          <option value="mistral"></option>
+          <option value="deepseek-r1:8b"></option>
+          <option value="meta-llama/llama-3.3-70b-instruct:free"></option>
+          <option value="qwen/qwen-2.5-72b-instruct"></option>
+          <option value="deepseek/deepseek-chat"></option>
+          <option value="llama-3.3-70b-versatile"></option>
+        </datalist>
       </div>
 
       <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center;">
@@ -483,7 +511,14 @@
     </div>
     <div class="dialog-body">
       <div id="authUnconfiguredNotice" class="notice-box warn hidden">
-        <strong>Firebase not configured yet:</strong> Update <code>FIREBASE_CONFIG</code> in <code>js/store.js</code> with your Firebase Web App credentials to enable Google &amp; Email Cloud Sync. Everything works locally offline in the meantime!
+        <div style="margin-bottom:8px;">
+          <strong>Connect Firebase Cloud Sync:</strong> Paste your Firebase Web App config object (from <em>Firebase Console → Project Settings → Your apps</em>) below to enable Google &amp; Email sync right in your browser.
+        </div>
+        <textarea id="firebaseConfigPasteInput" class="textarea" style="min-height:92px; font-family:var(--font-mono); font-size:0.76rem; margin-bottom:8px;" placeholder='{"apiKey":"AIza...","authDomain":"...firebaseapp.com","projectId":"...","appId":"..."}'></textarea>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" id="saveFirebaseConfigBtn" class="btn btn-sm btn-primary">Save &amp; Connect Firebase</button>
+          <span style="font-size:0.75rem; color:var(--text-muted);">Stored in your browser. Works offline locally without it.</span>
+        </div>
       </div>
 
       <!-- Signed Out Form -->

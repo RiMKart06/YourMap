@@ -20,8 +20,19 @@ const FIREBASE_SDK_VERSION = "13.4.0";
 const STORAGE_KEYS = {
   roadmaps: "yourmap_v1_roadmaps",
   progress: "yourmap_v1_progress",
-  settings: "yourmap_v1_settings"
+  settings: "yourmap_v1_settings",
+  firebaseConfig: "yourmap_v1_firebase_config"
 };
+
+function getEffectiveFirebaseConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.firebaseConfig) || "null");
+    if (saved && typeof saved === "object" && saved.apiKey && saved.projectId) {
+      return saved;
+    }
+  } catch { /* ignore */ }
+  return FIREBASE_CONFIG;
+}
 
 const STATUS_VALUES = ["not_started", "in_progress", "done", "skip"];
 const STATUS_LABELS = {
@@ -192,9 +203,11 @@ const state = {
   roadmaps: [],
   progressByRoadmap: {},
   settings: {
+    provider: "gemini",
     customEndpoint: getDefaultEndpoint(),
     apiKey: "",
     model: "gemini-4-hydrogen",
+    openModel: "llama3.2",
     thinkingLevel: "high",
     theme: "light",
     activeRoadmapId: FEATURED_CURRICULUM.id
