@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const s = JSON.parse(localStorage.getItem("yourmap_v1_settings") || "null");
+      const t = s && s.theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", t);
+      document.querySelector('meta[name="color-scheme"]').content = t;
+    } catch { /* ignore */ }
+  </script>
+  <meta name="description" content="YourMap — Interactive AI Learning Roadmap Studio with Gemini AI generation, roadmap.sh-style visual flowcharts, study notes, and Firebase cloud sync." />
+  <title>YourMap — Interactive AI Learning Roadmap Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%230284c7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M20 18v28M20 32h14l10-12M34 32l10 12' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='20' cy='18' r='4' fill='%23fff'/%3E%3Ccircle cx='44' cy='20' r='4' fill='%2334d399'/%3E%3Ccircle cx='44' cy='44' r='4' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ======================== Top Sticky Navigation ======================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <button type="button" id="brandHomeBtn" class="brand-btn" title="Return to YourMap Home">
+          <span class="brand-logo" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 4v16M5 12h7l6-7M12 12l6 7" />
+            </svg>
+          </span>
+          <span>YourMap</span>
+        </button>
+        <span class="brand-tag">AI Roadmap Studio</span>
+        <button type="button" id="navBackHomeBtn" class="btn btn-sm btn-ghost hidden">← Home</button>
+      </div>
+
+      <div class="nav-actions">
+        <button type="button" id="openLibraryBtn" class="btn btn-sm" aria-controls="libraryDrawer">
+          <span>📚 My Roadmaps</span>
+          <span id="libraryCountBadge" class="mini-badge">1</span>
+        </button>
+        <button type="button" id="openAuthBtn" class="btn btn-sm">
+          <span id="authSyncDot" class="sync-dot local" aria-hidden="true"></span>
+          <span id="authBtnLabel">Sign In / Sync</span>
+        </button>
+        <button type="button" id="themeToggleBtn" class="btn btn-sm btn-icon" aria-label="Toggle dark mode" title="Toggle Dark Mode">🌙</button>
+        <button type="button" id="openSettingsBtn" class="btn btn-sm btn-icon" aria-label="Open settings" title="Settings">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- ======================== Home Landing View (#view-home) ======================== -->
+    <section id="view-home" aria-labelledby="homeGreetingTitle">
+      <div class="home-hero">
+        <div class="greeting-pill">
+          <span aria-hidden="true">✨</span>
+          <span id="homeGreetingBadge">Local-First Learning Studio</span>
+        </div>
+        <h1 id="homeGreetingTitle">Good day — what do you want to master next?</h1>
+        <p class="home-hero-sub">
+          Generate custom <code>roadmap.sh</code>-style interactive curriculums with Gemini AI, track topic mastery, keep persistent study notes, and sync across devices when you sign in.
+        </p>
+
+        <form id="heroBuilderForm" class="hero-builder">
+          <div class="builder-grid">
+            <div class="field">
+              <label for="aiTopicInput">Learning Topic or Subject</label>
+              <input id="aiTopicInput" class="input" type="text" required maxlength="160"
+                placeholder="e.g. Thermodynamics, System Design, Machine Learning..." />
+            </div>
+            <div class="field">
+              <label for="aiDepthSelect">Roadmap Depth</label>
+              <select id="aiDepthSelect" class="select">
+                <option value="6-Phase Core">6-Phase Core</option>
+                <option value="10-Phase Comprehensive" selected>10-Phase Comprehensive</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="aiGoalInput">Goal / Target Level (Optional)</label>
+              <input id="aiGoalInput" class="input" type="text" maxlength="200"
+                placeholder="e.g. Exam prep, Senior role, Hands-on mastery" />
+            </div>
+            <button type="submit" id="aiGenerateBtn" class="btn btn-primary" style="height: 41px;">
+              ✨ Generate Roadmap
+            </button>
+          </div>
+
+          <div class="builder-actions-row">
+            <div class="chips-wrap" aria-label="Quick-start topic suggestions">
+              <span class="chips-label">Try:</span>
+              <button type="button" class="topic-chip" data-topic="Theory of Machines">Theory of Machines</button>
+              <button type="button" class="topic-chip" data-topic="Thermodynamics">Thermodynamics</button>
+              <button type="button" class="topic-chip" data-topic="Python Programming">Python Programming</button>
+              <button type="button" class="topic-chip" data-topic="Data Structures & Algorithms">Data Structures &amp; Algorithms</button>
+              <button type="button" class="topic-chip" data-topic="Fluid Mechanics">Fluid Mechanics</button>
+              <button type="button" class="topic-chip" data-topic="UI/UX Design">UI/UX Design</button>
+            </div>
+            <button type="button" id="homeImportJsonBtn" class="btn btn-sm">📥 Import JSON</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Your Saved Roadmaps Dashboard -->
+      <div class="section-header">
+        <div>
+          <h2>Your Saved Roadmaps</h2>
+          <p class="section-sub">Saved automatically in your browser and synced to Cloud Firestore when signed in.</p>
+        </div>
+        <button type="button" id="homeOpenLibraryBtn" class="btn btn-sm">Manage Library →</button>
+      </div>
+      <div id="savedRoadmapsGrid" class="saved-grid"></div>
+
+      <!-- Featured Interactive Curriculum Showcase -->
+      <div class="section-header">
+        <div>
+          <h2>Featured Interactive Curriculum</h2>
+          <p class="section-sub">Hand-crafted reference curriculum with 50 sub-topics, parallel tracks, formulas, and career pathways.</p>
+        </div>
+      </div>
+      <article class="featured-card">
+        <div>
+          <div class="card-badges">
+            <span class="mini-badge curated">⭐ Featured Curriculum</span>
+            <span class="mini-badge">MIT OCW 2.001 / 2.002</span>
+            <span class="mini-badge">NPTEL</span>
+            <span class="mini-badge">Hibbeler · Beer &amp; Johnston</span>
+          </div>
+          <h3>Strength of Materials (Mechanics of Materials)</h3>
+          <p>
+            A complete 10-phase universal engineering roadmap covering simple stress &amp; strain, axial loading, SFD/BMD, torsion, beam bending &amp; shear, beam deflection, Mohr's circle stress transformation, failure theories, column buckling, fracture &amp; FEA, plus 5 specialization tracks.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+            <button type="button" id="exploreFeaturedBtn" class="btn btn-primary">Explore Roadmap →</button>
+            <span id="featuredProgressLabel" class="section-sub"></span>
+          </div>
+        </div>
+        <div class="featured-stats">
+          <div class="stat-tile">
+            <strong>10 + 1</strong>
+            <span>Core &amp; Spec Phases</span>
+          </div>
+          <div class="stat-tile">
+            <strong>50+</strong>
+            <span>Interactive Sub-Topics</span>
+          </div>
+          <div class="stat-tile">
+            <strong>2 Branches</strong>
+            <span>Parallel Study Rows</span>
+          </div>
+          <div class="stat-tile">
+            <strong>5 Tracks</strong>
+            <span>Career Comparisons</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3-Step How YourMap Works Strip -->
+      <div class="section-header">
+        <div>
+          <h2>How YourMap Works</h2>
+          <p class="section-sub">Built for focused engineering and technical self-study — offline-first or cloud-synced.</p>
+        </div>
+      </div>
+      <div class="how-grid">
+        <div class="how-card">
+          <div class="how-step-num">1</div>
+          <h3>Generate or Pick a Curriculum</h3>
+          <p>Start with the featured Strength of Materials syllabus, import a JSON map, or generate a custom 6- or 10-phase roadmap with Gemini AI.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-step-num">2</div>
+          <h3>Study in the Interactive Flowchart</h3>
+          <p>Click any topic pill to open its overview, formulas, and textbook links, right-click to toggle Done, and write auto-saved study notes.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-step-num">3</div>
+          <h3>Compare Tracks &amp; Sync Anywhere</h3>
+          <p>Highlight career pathways directly on the visual spine, check off the 3-stage study plan, and sign in with Google or Email to sync via Firestore.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== Interactive Workspace (#workspaceViews) ======================== -->
+    <section id="workspaceViews" class="hidden" aria-label="Interactive Roadmap Workspace">
+      <div class="workspace-header">
+        <div class="workspace-top-row">
+          <div class="workspace-title-area">
+            <div id="wsBadges" class="card-badges"></div>
+            <h1 id="wsTitle">Roadmap Title</h1>
+            <p id="wsSubtitle">Roadmap Subtitle</p>
+          </div>
+          <div class="workspace-progress-box">
+            <div class="card-meta-row">
+              <span id="wsProgressText">0 / 0 Done</span>
+              <span id="wsProgressPct">0%</span>
+            </div>
+            <div class="progress-track" style="margin-bottom:8px;">
+              <div id="wsProgressBar" class="progress-fill"></div>
+            </div>
+            <div id="wsStatusCounts" style="font-size:0.75rem; color:var(--text-muted); font-weight:600;"></div>
+            <div style="display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;">
+              <button type="button" id="wsExportBtn" class="btn btn-sm">📤 Export JSON</button>
+              <button type="button" id="wsDuplicateBtn" class="btn btn-sm">📄 Duplicate</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="workspace-tabs" role="tablist" aria-label="Roadmap Views">
+          <button type="button" class="tab-btn" role="tab" id="tabBtnFlowchart" aria-selected="true" data-tab="flowchart">🗺️ Interactive Flowchart</button>
+          <button type="button" class="tab-btn" role="tab" id="tabBtnTracks" aria-selected="false" data-tab="tracks">🎯 Application / Career Tracks</button>
+          <button type="button" class="tab-btn" role="tab" id="tabBtnStudy" aria-selected="false" data-tab="study">📋 Study Plan &amp; Formula Cheat Sheet</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Flowchart View -->
+      <div id="tabPanelFlowchart" role="tabpanel" aria-labelledby="tabBtnFlowchart">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input id="topicSearchInput" class="input" type="search" placeholder="Search topics, formulas, or phases..." aria-label="Search roadmap topics" />
+            <span class="kbd-hint" aria-hidden="true">/</span>
+          </div>
+          <div id="filterPillsContainer" class="filter-pills" role="group" aria-label="Filter topics">
+            <button type="button" class="filter-pill active" data-filter="all">All</button>
+            <button type="button" class="filter-pill" data-filter="core">★ Core</button>
+            <button type="button" class="filter-pill" data-filter="recommended">● Recommended</button>
+            <button type="button" class="filter-pill" data-filter="specialization">○ Specialization</button>
+            <button type="button" class="filter-pill" data-filter="in_progress">In Progress</button>
+            <button type="button" class="filter-pill" data-filter="done">Done ✓</button>
+          </div>
+        </div>
+
+        <div class="hint-strip">
+          <span>💡 <strong>Click</strong> any topic to open study guide &amp; notes · <strong>Right-click</strong> to toggle Done · Press <code>/</code> to search, <code>Esc</code> to close</span>
+          <span id="filterMatchCount"></span>
+        </div>
+
+        <div id="trackHighlightBanner" class="highlight-banner hidden">
+          <span id="trackHighlightText"></span>
+          <button type="button" id="clearTrackHighlightBtn" class="btn btn-sm">Clear Highlight</button>
+        </div>
+
+        <div id="flowchartContainer" class="flowchart-container"></div>
+      </div>
+
+      <!-- Tab 2: Application / Career Tracks -->
+      <div id="tabPanelTracks" class="hidden" role="tabpanel" aria-labelledby="tabBtnTracks">
+        <div id="tracksGrid" class="tracks-grid"></div>
+        <div class="section-header" style="margin-top:8px;">
+          <div>
+            <h2>Side-by-Side Track Comparison</h2>
+            <p class="section-sub">Compare focus areas, emphasized phases, industry tools, and target roles.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Career / Application Track</th>
+                <th>Primary Focus</th>
+                <th>Core Phases Emphasized</th>
+                <th>Key Tools &amp; Standards</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="tracksTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Study Plan & Formula Cheat Sheet -->
+      <div id="tabPanelStudy" class="hidden" role="tabpanel" aria-labelledby="tabBtnStudy">
+        <div class="section-header" style="margin-top:4px;">
+          <div>
+            <h2>3-Stage Interactive Study Plan</h2>
+            <p class="section-sub" id="studyChecklistSummary">Check off milestones as you progress — saved locally and synced to cloud.</p>
+          </div>
+        </div>
+        <div id="studyStagesGrid" class="stages-grid"></div>
+
+        <div class="section-header">
+          <div>
+            <h2>Quick-Reference Formula &amp; Concept Cheat Sheet</h2>
+            <p class="section-sub">Essential equations, rules, and boundary conditions across all phases.</p>
+          </div>
+        </div>
+        <div id="cheatSheetGrid" class="cheatsheet-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================== Footer with Privacy Notice ======================== -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>YourMap</strong> · Offline-first (`localStorage`) by default. Signing in syncs privately to your Firestore account; AI topic prompts are processed statelessly (`store=false`) via <code>/api/generate</code>.
+      </div>
+      <div class="footer-links">
+        <button type="button" id="footerPrivacyBtn" class="btn btn-sm btn-ghost">🔒 Privacy &amp; Data Controls</button>
+        <button type="button" id="footerSettingsBtn" class="btn btn-sm btn-ghost">⚙️ Settings</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ======================== Slide-Over Drawers ======================== -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+  <!-- Left Drawer: My Roadmaps Library -->
+  <aside id="libraryDrawer" class="drawer drawer-left hidden" aria-label="My Roadmaps Library" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 style="margin:0; font-size:1.1rem; font-weight:800;">📚 My Roadmaps</h2>
+        <p style="margin:2px 0 0; font-size:0.8rem; color:var(--text-muted);">Switch, duplicate, import, or export your saved maps.</p>
+      </div>
+      <button type="button" id="closeLibraryBtn" class="btn btn-sm btn-icon" aria-label="Close library drawer">✕</button>
+    </div>
+    <div id="libraryListBody" class="drawer-body"></div>
+    <div class="drawer-footer">
+      <button type="button" id="libNewAiBtn" class="btn btn-primary btn-sm">✨ New with AI</button>
+      <button type="button" id="libImportBtn" class="btn btn-sm">📥 Import JSON</button>
+    </div>
+  </aside>
+
+  <!-- Right Drawer: Topic Study Drawer -->
+  <aside id="studyDrawer" class="drawer drawer-right hidden" aria-label="Topic Study Guide" aria-hidden="true">
+    <div class="drawer-header">
+      <div style="min-width:0;">
+        <div id="sdBadges" class="card-badges"></div>
+        <h2 id="sdTitle" style="margin:2px 0 0; font-size:1.18rem; font-weight:800; line-height:1.25;">Topic Title</h2>
+      </div>
+      <button type="button" id="closeStudyBtn" class="btn btn-sm btn-icon" aria-label="Close study drawer">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div>
+        <h3 class="drawer-section-title">Progress Status</h3>
+        <div id="sdStatusGroup" class="status-segmented" role="group" aria-label="Topic status">
+          <button type="button" class="status-seg-btn" data-status="not_started">Not Started</button>
+          <button type="button" class="status-seg-btn" data-status="in_progress">In Progress</button>
+          <button type="button" class="status-seg-btn" data-status="done">Done ✓</button>
+          <button type="button" class="status-seg-btn" data-status="skip">Skip</button>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="drawer-section-title">Concept Overview</h3>
+        <p id="sdOverview" style="margin:0; font-size:0.92rem; color:var(--text-secondary);"></p>
+      </div>
+
+      <div id="sdKeyPointsWrap">
+        <h3 class="drawer-section-title">Key Concepts</h3>
+        <ul id="sdKeyPoints" class="key-points-list"></ul>
+      </div>
+
+      <div id="sdFormulasWrap">
+        <h3 class="drawer-section-title">Equations &amp; Formulas</h3>
+        <div id="sdFormulas" class="formula-box"></div>
+      </div>
+
+      <div id="sdResourcesWrap">
+        <h3 class="drawer-section-title">Official Textbooks &amp; Course Links</h3>
+        <div id="sdResources" class="resource-list"></div>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <h3 class="drawer-section-title" style="margin:0;">Personal Study Notes</h3>
+          <span id="sdNotesStatus" style="font-size:0.74rem; color:var(--text-muted); font-weight:600;">Auto-saved</span>
+        </div>
+        <textarea id="sdNotesInput" class="textarea" placeholder="Write derivations, mnemonics, solved problem references, or key takeaways..."></textarea>
+      </div>
+    </div>
+
+    <div class="drawer-footer">
+      <button type="button" id="sdPrevBtn" class="btn btn-sm">← Prev Topic</button>
+      <button type="button" id="sdNextBtn" class="btn btn-sm">Next Topic →</button>
+    </div>
+  </aside>
+
+  <!-- ======================== Native <dialog> Modals ======================== -->
+  <!-- Confirmation Modal (Replaces native confirm/alert) -->
+  <dialog id="confirmDialog" class="ym-dialog dialog-sm" closedby="any" aria-labelledby="confirmTitle">
+    <div class="dialog-head">
+      <h2 id="confirmTitle">Confirm Action</h2>
+      <button type="button" class="btn btn-sm btn-icon" data-dialog-close="confirmDialog" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p id="confirmMessage" style="margin:0; color:var(--text-secondary); font-size:0.93rem;"></p>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" id="confirmCancelBtn" class="btn btn-sm">Cancel</button>
+      <button type="button" id="confirmOkBtn" class="btn btn-sm btn-primary">Confirm</button>
+    </div>
+  </dialog>
+
+  <!-- Settings Modal -->
+  <dialog id="settingsDialog" class="ym-dialog" closedby="any" aria-labelledby="settingsTitle">
+    <div class="dialog-head">
+      <h2 id="settingsTitle">⚙️ Studio Settings</h2>
+      <button type="button" class="btn btn-sm btn-icon" data-dialog-close="settingsDialog" aria-label="Close">✕</button>
+    </div>
+    <form id="settingsForm" class="dialog-body">
+      <div class="notice-box info">
+        <strong>Hosted vs. Local Mode:</strong> On hosted domains, YourMap defaults to <code>/api/generate</code> so your server holds <code>GEMINI_API_KEY</code>. For local <code>file://</code> usage, enter your own Gemini API key below (stored only in your browser's <code>localStorage</code>).
+      </div>
+
+      <div class="field">
+        <label for="settingEndpoint">Custom API Endpoint</label>
+        <input id="settingEndpoint" class="input" type="text" placeholder="/api/generate" />
+      </div>
+
+      <div class="field">
+        <label for="settingApiKey">Bring-Your-Own Gemini API Key (Optional, local browser only)</label>
+        <input id="settingApiKey" class="input" type="password" autocomplete="off" placeholder="AIza..." />
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div class="field">
+          <label for="settingModel">Gemini Model</label>
+          <select id="settingModel" class="select">
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen (Recommended)</option>
+            <option value="gemini-4-argon">gemini-4-argon</option>
+            <option value="gemini-4-carbon">gemini-4-carbon</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+            <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="settingThinking">Thinking Level (Gemini 4)</label>
+          <select id="settingThinking" class="select">
+            <option value="medium">medium (Faster)</option>
+            <option value="high" selected>high (Balanced Default)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border); padding-top:14px; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center;">
+        <div>
+          <strong style="font-size:0.88rem; display:block;">Progress Controls</strong>
+          <span style="font-size:0.78rem; color:var(--text-muted);">Reset statuses, notes &amp; checklist for the current active roadmap.</span>
+        </div>
+        <button type="button" id="resetActiveProgressBtn" class="btn btn-sm btn-danger-outline">Reset Active Progress</button>
+      </div>
+    </form>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-dialog-close="settingsDialog">Cancel</button>
+      <button type="button" id="saveSettingsBtn" class="btn btn-sm btn-primary">Save Settings</button>
+    </div>
+  </dialog>
+
+  <!-- Import JSON Modal -->
+  <dialog id="importDialog" class="ym-dialog" closedby="any" aria-labelledby="importTitle">
+    <div class="dialog-head">
+      <h2 id="importTitle">📥 Import Roadmap JSON</h2>
+      <button type="button" class="btn btn-sm btn-icon" data-dialog-close="importDialog" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="importFileInput">Upload a <code>.json</code> Roadmap File</label>
+        <input id="importFileInput" class="input" type="file" accept=".json,application/json" />
+      </div>
+      <div class="field">
+        <label for="importJsonTextarea">Or Paste Roadmap JSON</label>
+        <textarea id="importJsonTextarea" class="textarea" style="min-height:170px; font-family:var(--font-mono); font-size:0.8rem;" placeholder='{"title":"My Roadmap","phases":[...]}'></textarea>
+      </div>
+      <div class="notice-box" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <span>Want another ready-made engineering/operations template?</span>
+        <button type="button" id="loadSupplyChainTemplateBtn" class="btn btn-sm">Load Supply Chain &amp; Logistics</button>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-dialog-close="importDialog">Cancel</button>
+      <button type="button" id="confirmImportJsonBtn" class="btn btn-sm btn-primary">Import &amp; Open</button>
+    </div>
+  </dialog>
+
+  <!-- Firebase Auth & Cloud Sync Modal -->
+  <dialog id="authDialog" class="ym-dialog" closedby="any" aria-labelledby="authTitle">
+    <div class="dialog-head">
+      <h2 id="authTitle">☁️ Account &amp; Cloud Sync</h2>
+      <button type="button" class="btn btn-sm btn-icon" data-dialog-close="authDialog" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div id="authUnconfiguredNotice" class="notice-box warn hidden">
+        <strong>Firebase not configured yet:</strong> Update <code>FIREBASE_CONFIG</code> in <code>js/store.js</code> with your Firebase Web App credentials to enable Google &amp; Email Cloud Sync. Everything works locally offline in the meantime!
+      </div>
+
+      <!-- Signed Out Form -->
+      <div id="authSignedOutPanel">
+        <button type="button" id="googleSignInBtn" class="btn" style="width:100%; margin-bottom:12px;">
+          <span>Continue with Google</span>
+        </button>
+
+        <div style="text-align:center; font-size:0.78rem; color:var(--text-muted); margin:8px 0;">— or use Email &amp; Password —</div>
+
+        <form id="emailAuthForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="field">
+            <label for="authEmailInput">Email Address</label>
+            <input id="authEmailInput" class="input" type="email" required autocomplete="email" placeholder="you@example.com" />
+          </div>
+          <div class="field">
+            <label for="authPasswordInput">Password</label>
+            <input id="authPasswordInput" class="input" type="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters" />
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit" id="emailSignInBtn" class="btn btn-primary" style="flex:1;">Sign In</button>
+            <button type="button" id="emailSignUpBtn" class="btn" style="flex:1;">Create Account</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Signed In Panel -->
+      <div id="authSignedInPanel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="notice-box info">
+          <div><strong>Signed in as:</strong> <span id="authUserDisplay"></span></div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">Cloud Firestore Sync is active for your roadmaps, topic statuses, checklists, and study notes.</div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button type="button" id="forceCloudSyncBtn" class="btn btn-sm">🔄 Sync Now</button>
+          <button type="button" id="signOutBtn" class="btn btn-sm">Sign Out</button>
+          <button type="button" id="openDeleteAccountBtn" class="btn btn-sm btn-danger-outline" style="margin-left:auto;">🗑️ Delete Account &amp; Data</button>
+        </div>
+      </div>
+
+      <!-- Privacy Notice inside Auth Modal (Upgrade #4) -->
+      <div class="notice-box" style="font-size:0.79rem;">
+        <strong>Privacy &amp; Security Summary:</strong> When signed out, all data stays strictly in browser <code>localStorage</code>. When signed in, Firestore Security Rules restrict access strictly to your user ID (<code>request.auth.uid == userId</code>). AI generation sends only your topic prompt statelessly to <code>/api/generate</code>.
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-dialog-close="authDialog">Close</button>
+    </div>
+  </dialog>
+
+  <!-- Privacy & Data Controls Modal (Upgrade #4) -->
+  <dialog id="privacyDialog" class="ym-dialog" closedby="any" aria-labelledby="privacyTitle">
+    <div class="dialog-head">
+      <h2 id="privacyTitle">🔒 Privacy &amp; Data Architecture</h2>
+      <button type="button" class="btn btn-sm btn-icon" data-dialog-close="privacyDialog" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="notice-box">
+        <strong>Signed-Out ("Local Only"):</strong> Roadmaps, topic progress, checklists, and notes remain exclusively in your browser's <code>localStorage</code>. Zero data is sent to Firebase.
+      </div>
+      <div class="notice-box">
+        <strong>Signed-In (Cloud Sync):</strong> Data is encrypted in transit (TLS) and stored under <code>users/{uid}</code> protected by Firebase Authentication and Firestore Security Rules so only your account can read or write it.
+      </div>
+      <div class="notice-box">
+        <strong>AI Prompts (<code>/api/generate</code>):</strong> Only the topic, depth, and optional goal you enter are sent when generating a roadmap. Requests run statelessly (<code>store: false</code>) and server logs never record prompt bodies.
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; padding-top:8px;">
+        <button type="button" id="clearAllLocalDataBtn" class="btn btn-sm btn-danger-outline">Clear Local Browser Data</button>
+        <button type="button" id="privacyDeleteAccountBtn" class="btn btn-sm btn-danger hidden">Delete Account &amp; Cloud Data</button>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm btn-primary" data-dialog-close="privacyDialog">Got It</button>
+    </div>
+  </dialog>
+
+  <!-- Delete Account & Data Confirmation Modal (Upgrade #4) -->
+  <dialog id="deleteAccountDialog" class="ym-dialog dialog-sm" closedby="any" aria-labelledby="deleteAccTitle">
+    <div class="dialog-head">
+      <h2 id="deleteAccTitle">⚠️ Delete Account &amp; Data</h2>
+      <button type="button" class="btn btn-sm btn-icon" data-dialog-close="deleteAccountDialog" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="notice-box danger">
+        This will <strong>permanently delete</strong> all your synced roadmaps, progress, study checklists, and notes from Cloud Firestore, and delete your Firebase authentication account. This cannot be undone.
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.86rem; cursor:pointer;">
+        <input id="deleteLocalCopyCheckbox" type="checkbox" checked style="accent-color:var(--danger);" />
+        <span>Also clear local browser roadmaps and notes</span>
+      </label>
+      <div class="field">
+        <label for="deleteConfirmWord">Type <code>DELETE</code> to confirm</label>
+        <input id="deleteConfirmWord" class="input" type="text" autocomplete="off" placeholder="DELETE" />
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" data-dialog-close="deleteAccountDialog">Cancel</button>
+      <button type="button" id="confirmDeleteAccountBtn" class="btn btn-sm btn-danger">Permanently Delete</button>
+    </div>
+  </dialog>
+
+  <!-- ======================== 3-Step AI Loading Overlay ======================== -->
+  <div id="aiLoadingOverlay" class="ai-overlay hidden" role="status" aria-live="polite" aria-label="Generating AI Roadmap">
+    <div class="ai-overlay-card">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div class="spinner" aria-hidden="true"></div>
+        <div>
+          <h2 id="aiOverlayTitle" style="margin:0; font-size:1.08rem; font-weight:800;">Building Your Roadmap...</h2>
+          <p id="aiOverlaySub" style="margin:2px 0 0; font-size:0.82rem; color:var(--text-muted);">Powered by Gemini AI</p>
+        </div>
+      </div>
+      <ul class="loading-steps">
+        <li id="aiStep1" class="loading-step active"><span>1.</span><span>Structuring curriculum phases &amp; parallel branches...</span></li>
+        <li id="aiStep2" class="loading-step"><span>2.</span><span>Generating sub-topics, formulas &amp; study resources...</span></li>
+        <li id="aiStep3" class="loading-step"><span>3.</span><span>Building career tracks, study plan &amp; cheat sheet...</span></li>
+      </ul>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <span id="aiRetryNote" style="font-size:0.78rem; color:var(--text-muted);"></span>
+        <button type="button" id="aiCancelBtn" class="btn btn-sm">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== Toast Notification Stack (Outside <dialog>) ======================== -->
+  <div id="toastLiveRegion" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="toastRegion" class="toast-region" popover="manual" role="region" aria-label="Notifications"></div>
+
+
+  <script defer src="./js/curriculum-som-phases.js"></script>
+  <script defer src="./js/curriculum-som.js"></script>
+  <script defer src="./js/curriculum-logistics.js"></script>
+  <script defer src="./js/store.js"></script>
+  <script defer src="./js/render.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>
